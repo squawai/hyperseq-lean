@@ -137,7 +137,7 @@ ongoing.
 
 Some of the material formalized here also appears in joint work by:
 
-- 今村拓真 (Takuma Imamura), RIMS, Kyoto University
+- 今村拓万 (Takuma Imamura), RIMS, Kyoto University
 - 松本周也 (Shuya Matsumoto), Keio University
 - 川井新之介 (Shin Quawai), Ronkeisha
 
