@@ -141,8 +141,7 @@ The paper and the results formalized here are joint work of:
 - 松本宗哉 (Shuya Matsumoto), Keio University
 - 川井新之介 (Shin Quawai), Ronkeisha
 
-The Lean development in this repository was carried out by Quawai, with
-the consent of the other two authors for its public release.
+The Lean development in this repository was carried out by Quawai.
 
 ## License
 
