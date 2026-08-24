@@ -135,10 +135,10 @@ ongoing.
 
 ## Credits
 
-The paper and the results formalized here are joint work of:
+Some of the material formalized here also appears in joint work by:
 
 - 今村拓真 (Takuma Imamura), RIMS, Kyoto University
-- 松本宗哉 (Shuya Matsumoto), Keio University
+- 松本周也 (Shuya Matsumoto), Keio University
 - 川井新之介 (Shin Quawai), Ronkeisha
 
 The Lean development in this repository was carried out by Quawai.
