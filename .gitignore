@@ -1,1 +1,25 @@
-/.lake
+# Lake build output (Lean 4). This directory reaches multiple GB — never commit it.
+/.lake/
+
+# Legacy Lake layouts (pre-4.x toolchains)
+/build/
+/lake-packages/
+
+# Compiled Lean artifacts, wherever they land
+*.olean
+*.ilean
+*.trace
+*.hash
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Note: lake-manifest.json and lean-toolchain are intentionally tracked.
+# They pin the dependency revisions and the toolchain version, so that a
+# fresh clone reproduces the same build.
