@@ -685,18 +685,329 @@ theorem LJ0cf.headInto {ρ : Formula} {Γ₀ Γ' Γ'' Δ : List Formula}
     (h : LJ0cf (ρ :: (Γ₀ ++ Γ'') ⟹ Δ)) : LJ0cf (Γ₀ ++ Γ' ⟹ Δ) :=
   LJ0cf.permL (perm_append_cons_of Γ₀ hΓ).symm h
 
+/-! ## Context inclusion, inversions, and generalized mix -/
+
+namespace CutReduction
+
+/-- Discard a leading antecedent occurrence already present in the tail. -/
+theorem absorbL {a : Formula} {Γ Δ : List Formula} (ha : a ∈ Γ)
+    (h : LJ0cf (a :: Γ ⟹ Δ)) : LJ0cf (Γ ⟹ Δ) := by
+  have hp := List.perm_cons_erase ha
+  exact LJ0cf.permL hp.symm (LJ0cf.icL (LJ0cf.permL (hp.cons a) h))
+/-- Discard a leading succedent occurrence already present in the tail. -/
+theorem absorbR {a : Formula} {Γ Δ : List Formula} (ha : a ∈ Δ)
+    (h : LJ0cf (Γ ⟹ a :: Δ)) : LJ0cf (Γ ⟹ Δ) := by
+  have hp := List.perm_cons_erase ha
+  exact LJ0cf.permR hp.symm (LJ0cf.icR (LJ0cf.permR (hp.cons a) h))
+theorem thinL {Γ Γ' Δ : List Formula} (hs : Γ ⊆ Γ')
+    (h : LJ0cf (Γ ++ Γ' ⟹ Δ)) : LJ0cf (Γ' ⟹ Δ) := by
+  induction Γ with
+  | nil => exact h
+  | cons a Γ ih =>
+    apply ih (fun x hx => hs (List.mem_cons_of_mem a hx))
+    exact absorbL (List.mem_append.mpr (.inr (hs (by simp)))) h
+theorem thinR {Γ Δ Δ' : List Formula} (hs : Δ ⊆ Δ')
+    (h : LJ0cf (Γ ⟹ Δ ++ Δ')) : LJ0cf (Γ ⟹ Δ') := by
+  induction Δ with
+  | nil => exact h
+  | cons a Δ ih =>
+    apply ih (fun x hx => hs (List.mem_cons_of_mem a hx))
+    exact absorbR (List.mem_append.mpr (.inr (hs (by simp)))) h
+/-- Context inclusion is admissible: weakening adds missing formulas,
+then contraction and exchange discard duplicate occurrences. -/
+theorem mono {Γ Δ Γ' Δ' : List Formula} (h : LJ0cf (Γ ⟹ Δ))
+    (hl : Γ ⊆ Γ') (hr : Δ ⊆ Δ') : LJ0cf (Γ' ⟹ Δ') :=
+  thinR hr (thinL hl (LJ0cf.weakRTail Δ' (LJ0cf.weakLTail Γ' h)))
+
+/-- Remove all occurrences of the cut formula; contexts remain lists. -/
+def erase (δ : Formula) (l : List Formula) := l.filter (fun x => x != δ)
+@[simp] theorem mem_erase {a δ : Formula} {l : List Formula} :
+    a ∈ erase δ l ↔ a ∈ l ∧ a ≠ δ := by simp [erase, and_comm]
+@[simp] theorem erase_cons (δ a : Formula) (l : List Formula) :
+    erase δ (a :: l) = if a = δ then erase δ l else a :: erase δ l := by
+  by_cases h : a = δ <;> simp [erase, h]
+@[simp] theorem erase_nil (δ : Formula) : erase δ [] = [] := rfl
+
+local macro "sets" : tactic => `(tactic| (simp_all only [List.mem_cons, List.mem_append, List.mem_singleton, List.not_mem_nil, mem_erase]; try grind))
+
+-- Uniform left inversion for conjunction/disjunction, including repeated occurrences.
+theorem leftSubst (δ : Formula) (R : List Formula)
+    (hid : LJ0cf (R ⟹ [δ])) (hbot : δ ≠ .falsum)
+    (hand : ∀ a b, δ = a ⋀ b → a ∈ R ∧ b ∈ R)
+    (hor : ∀ a b, δ = a ⋁ b → a ∈ R ∨ b ∈ R)
+    (himp : ∀ a b, δ ≠ a ⇨ b)
+    {S : Sequent} (h : LJ0cf S) : LJ0cf (erase δ S.ante ++ R ⟹ S.succ) := by
+  induction h with
+  | id a =>
+    by_cases he : a = δ
+    · subst a; exact mono hid (by intro x hx; sets) (by intro x hx; exact hx)
+    · exact mono (LJ0cf.id a) (by intro x hx; sets) (by intro x hx; exact hx)
+  | botL a => exact mono (LJ0cf.botL a) (by intro x hx; sets) (by intro x hx; exact hx)
+  | iwL a h ih => exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+  | iwR a h ih => exact LJ0cf.iwR a ih
+  | icL h ih => exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+  | icR h ih => exact LJ0cf.icR ih
+  | ieL P h ih => exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+  | ieR P h ih => exact LJ0cf.ieR P ih
+  | @andL₁ a b Γ Δ h ih =>
+    by_cases he : a ⋀ b = δ
+    · have hm := (hand a b he.symm).1
+      exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+    · have t : LJ0cf (a :: (erase δ Γ ++ R) ⟹ Δ) := mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+      exact mono (LJ0cf.andL₁ (φ₂ := b) t) (by intro x hx; sets) (by intro x hx; exact hx)
+  | @andL₂ a b Γ Δ h ih =>
+    by_cases he : a ⋀ b = δ
+    · have hm := (hand a b he.symm).2
+      exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+    · have t : LJ0cf (b :: (erase δ Γ ++ R) ⟹ Δ) := mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+      exact mono (LJ0cf.andL₂ (φ₁ := a) t) (by intro x hx; sets) (by intro x hx; exact hx)
+  | andR h1 h2 ih1 ih2 => exact LJ0cf.andR ih1 ih2
+  | @orL a b Γ Δ h1 h2 ih1 ih2 =>
+    by_cases he : a ⋁ b = δ
+    · rcases hor a b he.symm with hm | hm
+      · exact mono ih1 (by intro x hx; sets) (by intro x hx; exact hx)
+      · exact mono ih2 (by intro x hx; sets) (by intro x hx; exact hx)
+    · have t1 : LJ0cf (a :: (erase δ Γ ++ R) ⟹ Δ) := mono ih1 (by intro x hx; sets) (by intro x hx; exact hx)
+      have t2 : LJ0cf (b :: (erase δ Γ ++ R) ⟹ Δ) := mono ih2 (by intro x hx; sets) (by intro x hx; exact hx)
+      exact mono (LJ0cf.orL t1 t2) (by intro x hx; sets) (by intro x hx; exact hx)
+  | orR₁ h ih => exact LJ0cf.orR₁ ih
+  | orR₂ h ih => exact LJ0cf.orR₂ ih
+  | @impL a b Γ Δ h1 h2 ih1 ih2 =>
+    have he : a ⇨ b ≠ δ := (himp a b).symm
+    have t2 : LJ0cf (b :: (erase δ Γ ++ R) ⟹ Δ) := mono ih2 (by intro x hx; sets) (by intro x hx; exact hx)
+    exact mono (LJ0cf.impL ih1 t2) (by intro x hx; sets) (by intro x hx; exact hx)
+  | @impR a b Γ h ih =>
+    apply LJ0cf.impR
+    exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+
+
+/-- Generalized mix removes every cut-formula occurrence from the left
+succedent and right antecedent. There is no positivity requirement: if
+one side has no occurrence, weakening suffices. -/
+def CutProperty (δ : Formula) : Prop :=
+  ∀ {Γ Δ Θ Λ : List Formula}, LJ0cf (Γ ⟹ Δ) → LJ0cf (Θ ⟹ Λ) →
+    LJ0cf (Γ ++ erase δ Θ ⟹ erase δ Δ ++ Λ)
+
+/-- Push a singleton implication conclusion through the right derivation.
+At a principal impL, use only the two strictly smaller formula cuts. -/
+theorem rightImp {a b : Formula} {Γ₀ : List Formula}
+    (ca : CutProperty a) (cb : CutProperty b)
+    (l : LJ0cf (a :: Γ₀ ⟹ [b])) {S : Sequent} (r : LJ0cf S) :
+    LJ0cf (Γ₀ ++ erase (a ⇨ b) S.ante ⟹ S.succ) := by
+  induction r with
+  | id x =>
+    by_cases he : x = a ⇨ b
+    · subst x
+      exact mono (LJ0cf.impR l) (by intro x hx; sets) (by intro x hx; exact hx)
+    · exact mono (LJ0cf.id x) (by intro x hx; sets) (by intro x hx; exact hx)
+  | botL x => exact mono (LJ0cf.botL x) (by intro x hx; sets) (by intro x hx; exact hx)
+  | iwL x h ih => exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+  | iwR x h ih => exact LJ0cf.iwR x ih
+  | icL h ih => exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+  | icR h ih => exact LJ0cf.icR ih
+  | ieL P h ih => exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+  | ieR P h ih => exact LJ0cf.ieR P ih
+  | @andL₁ x y Γ Δ h ih =>
+    have t : LJ0cf (x :: (Γ₀ ++ erase (a ⇨ b) Γ) ⟹ Δ) := mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+    exact mono (LJ0cf.andL₁ (φ₂ := y) t) (by intro x hx; sets) (by intro x hx; exact hx)
+  | @andL₂ x y Γ Δ h ih =>
+    have t : LJ0cf (y :: (Γ₀ ++ erase (a ⇨ b) Γ) ⟹ Δ) := mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+    exact mono (LJ0cf.andL₂ (φ₁ := x) t) (by intro x hx; sets) (by intro x hx; exact hx)
+  | andR h1 h2 ih1 ih2 => exact LJ0cf.andR ih1 ih2
+  | @orL x y Γ Δ h1 h2 ih1 ih2 =>
+    have t1 : LJ0cf (x :: (Γ₀ ++ erase (a ⇨ b) Γ) ⟹ Δ) := mono ih1 (by intro x hx; sets) (by intro x hx; exact hx)
+    have t2 : LJ0cf (y :: (Γ₀ ++ erase (a ⇨ b) Γ) ⟹ Δ) := mono ih2 (by intro x hx; sets) (by intro x hx; exact hx)
+    exact mono (LJ0cf.orL t1 t2) (by intro x hx; sets) (by intro x hx; exact hx)
+  | orR₁ h ih => exact LJ0cf.orR₁ ih
+  | orR₂ h ih => exact LJ0cf.orR₂ ih
+  | @impL x y Γ Δ h1 h2 ih1 ih2 =>
+    by_cases he : x ⇨ y = a ⇨ b
+    · have eqs : x = a ∧ y = b := Formula.imp.inj he
+      obtain ⟨hx, hy⟩ := eqs
+      subst x; subst y
+      have t := ca ih1 l
+      have t' : LJ0cf (Γ₀ ++ erase (a ⇨ b) Γ ⟹ b :: Δ) :=
+        mono t (by intro x hx; sets) (by intro x hx; sets)
+      have r2 : LJ0cf (b :: (Γ₀ ++ erase (a ⇨ b) Γ) ⟹ Δ) :=
+        mono ih2 (by intro x hx; sets) (by intro x hx; exact hx)
+      exact mono (cb t' r2) (by intro x hx; sets) (by intro x hx; sets)
+    · have t2 : LJ0cf (y :: (Γ₀ ++ erase (a ⇨ b) Γ) ⟹ Δ) := mono ih2 (by intro x hx; sets) (by intro x hx; exact hx)
+      exact mono (LJ0cf.impL ih1 t2) (by intro x hx; sets) (by intro x hx; exact hx)
+  | @impR x y Γ h ih =>
+    apply LJ0cf.impR
+    exact mono ih (by intro x hx; sets) (by intro x hx; exact hx)
+
+
+theorem invAnd (a b : Formula) {S : Sequent} (h : LJ0cf S) :
+    LJ0cf (erase (a ⋀ b) S.ante ++ [a,b] ⟹ S.succ) := by
+  apply leftSubst (a ⋀ b) [a,b] _ _ _ _ _ h
+  · apply LJ0cf.andR
+    · exact mono (LJ0cf.id a) (by intro x hx; sets) (by intro x hx; sets)
+    · exact mono (LJ0cf.id b) (by intro x hx; sets) (by intro x hx; sets)
+  · intro he; cases he
+  · intro x y he; obtain ⟨hx,hy⟩ := Formula.and.inj he; subst x; subst y; simp
+  · intro x y he; cases he
+  · intro x y he; cases he
+
+theorem invOrOne (a b : Formula) {S : Sequent} (h : LJ0cf S) :
+    LJ0cf (erase (a ⋁ b) S.ante ++ [a] ⟹ S.succ) := by
+  apply leftSubst (a ⋁ b) [a] (LJ0cf.orR₁ (φ₂ := b) (LJ0cf.id a)) _ _ _ _ h
+  · intro he; cases he
+  · intro x y he; cases he
+  · intro x y he; obtain ⟨hx,hy⟩ := Formula.or.inj he; subst x; subst y; simp
+  · intro x y he; cases he
+
+theorem invOrTwo (a b : Formula) {S : Sequent} (h : LJ0cf S) :
+    LJ0cf (erase (a ⋁ b) S.ante ++ [b] ⟹ S.succ) := by
+  apply leftSubst (a ⋁ b) [b] (LJ0cf.orR₂ (φ₁ := a) (LJ0cf.id b)) _ _ _ _ h
+  · intro he; cases he
+  · intro x y he; cases he
+  · intro x y he; obtain ⟨hx,hy⟩ := Formula.or.inj he; subst x; subst y; simp
+  · intro x y he; cases he
+
+
+/-- Inner induction on the left derivation. Principal conjunction and
+disjunction use left inversion; principal implication uses rightImp.
+All same-formula recursive calls are on immediate subderivations. -/
+theorem mixStep (δ : Formula)
+    (smaller : ∀ ε : Formula, ε.complexity < δ.complexity → CutProperty ε) :
+    CutProperty δ := by
+  have aux : ∀ {S : Sequent}, LJ0cf S → ∀ {Θ Λ : List Formula},
+      LJ0cf (Θ ⟹ Λ) → LJ0cf (S.ante ++ erase δ Θ ⟹ erase δ S.succ ++ Λ) := by
+    intro S l
+    induction l with
+    | id a =>
+      intro Θ Λ r
+      by_cases he : a = δ
+      · subst a
+        exact mono r (by intro x hx; sets) (by intro x hx; sets)
+      · exact mono (LJ0cf.id a) (by intro x hx; sets) (by intro x hx; sets)
+    | botL a =>
+      intro Θ Λ r
+      have hn := LJ0cf.succNonempty r
+      cases Λ with
+      | nil => exact False.elim (hn rfl)
+      | cons x Λ => exact mono (LJ0cf.botL x) (by intro x hx; sets) (by intro x hx; sets)
+    | iwL a h ih =>
+      intro Θ Λ r
+      exact mono (LJ0cf.iwL a (ih r)) (by intro x hx; sets) (by intro x hx; sets)
+    | iwR a h ih =>
+      intro Θ Λ r
+      exact mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+    | icL h ih =>
+      intro Θ Λ r
+      exact mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+    | icR h ih =>
+      intro Θ Λ r
+      exact mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+    | ieL P h ih =>
+      intro Θ Λ r
+      exact mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+    | ieR P h ih =>
+      intro Θ Λ r
+      exact mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+    | @andL₁ a b Γ Δ h ih =>
+      intro Θ Λ r
+      have t : LJ0cf (a :: (Γ ++ erase δ Θ) ⟹ erase δ Δ ++ Λ) :=
+        mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+      exact mono (LJ0cf.andL₁ (φ₂ := b) t) (by intro x hx; sets) (by intro x hx; sets)
+    | @andL₂ a b Γ Δ h ih =>
+      intro Θ Λ r
+      have t : LJ0cf (b :: (Γ ++ erase δ Θ) ⟹ erase δ Δ ++ Λ) :=
+        mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+      exact mono (LJ0cf.andL₂ (φ₁ := a) t) (by intro x hx; sets) (by intro x hx; sets)
+    | @andR a b Γ Δ h1 h2 ih1 ih2 =>
+      intro Θ Λ r
+      by_cases he : a ⋀ b = δ
+      · subst δ
+        have ca : CutProperty a := smaller a (Formula.complexity_lt_and_left a b)
+        have cb : CutProperty b := smaller b (Formula.complexity_lt_and_right a b)
+        have l1 : LJ0cf (Γ ++ erase (a ⋀ b) Θ ⟹ a :: (erase (a ⋀ b) Δ ++ Λ)) :=
+          mono (ih1 r) (by intro x hx; sets) (by intro x hx; sets)
+        have l2 : LJ0cf (Γ ++ erase (a ⋀ b) Θ ⟹ b :: (erase (a ⋀ b) Δ ++ Λ)) :=
+          mono (ih2 r) (by intro x hx; sets) (by intro x hx; sets)
+        have t := ca l1 (invAnd a b r)
+        exact mono (cb l2 t) (by intro x hx; sets) (by intro x hx; sets)
+      · have l1 : LJ0cf (Γ ++ erase δ Θ ⟹ a :: (erase δ Δ ++ Λ)) :=
+          mono (ih1 r) (by intro x hx; sets) (by intro x hx; sets)
+        have l2 : LJ0cf (Γ ++ erase δ Θ ⟹ b :: (erase δ Δ ++ Λ)) :=
+          mono (ih2 r) (by intro x hx; sets) (by intro x hx; sets)
+        exact mono (LJ0cf.andR l1 l2) (by intro x hx; sets) (by intro x hx; sets)
+    | @orL a b Γ Δ h1 h2 ih1 ih2 =>
+      intro Θ Λ r
+      have l1 : LJ0cf (a :: (Γ ++ erase δ Θ) ⟹ erase δ Δ ++ Λ) :=
+        mono (ih1 r) (by intro x hx; sets) (by intro x hx; sets)
+      have l2 : LJ0cf (b :: (Γ ++ erase δ Θ) ⟹ erase δ Δ ++ Λ) :=
+        mono (ih2 r) (by intro x hx; sets) (by intro x hx; sets)
+      exact mono (LJ0cf.orL l1 l2) (by intro x hx; sets) (by intro x hx; sets)
+    | @orR₁ a b Γ Δ h ih =>
+      intro Θ Λ r
+      by_cases he : a ⋁ b = δ
+      · subst δ
+        have ca : CutProperty a := smaller a (Formula.complexity_lt_or_left a b)
+        have t := ca (ih r) (invOrOne a b r)
+        exact mono t (by intro x hx; sets) (by intro x hx; sets)
+      · have t : LJ0cf (Γ ++ erase δ Θ ⟹ a :: (erase δ Δ ++ Λ)) :=
+          mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+        exact mono (LJ0cf.orR₁ (φ₂ := b) t) (by intro x hx; sets) (by intro x hx; sets)
+    | @orR₂ a b Γ Δ h ih =>
+      intro Θ Λ r
+      by_cases he : a ⋁ b = δ
+      · subst δ
+        have cb : CutProperty b := smaller b (Formula.complexity_lt_or_right a b)
+        have t := cb (ih r) (invOrTwo a b r)
+        exact mono t (by intro x hx; sets) (by intro x hx; sets)
+      · have t : LJ0cf (Γ ++ erase δ Θ ⟹ b :: (erase δ Δ ++ Λ)) :=
+          mono (ih r) (by intro x hx; sets) (by intro x hx; sets)
+        exact mono (LJ0cf.orR₂ (φ₁ := a) t) (by intro x hx; sets) (by intro x hx; sets)
+    | @impL a b Γ Δ h1 h2 ih1 ih2 =>
+      intro Θ Λ r
+      have l1 : LJ0cf (Γ ++ erase δ Θ ⟹ a :: (erase δ Δ ++ Λ)) :=
+        mono (ih1 r) (by intro x hx; sets) (by intro x hx; sets)
+      have l2 : LJ0cf (b :: (Γ ++ erase δ Θ) ⟹ erase δ Δ ++ Λ) :=
+        mono (ih2 r) (by intro x hx; sets) (by intro x hx; sets)
+      exact mono (LJ0cf.impL l1 l2) (by intro x hx; sets) (by intro x hx; sets)
+    | @impR a b Γ h ih =>
+      intro Θ Λ r
+      by_cases he : a ⇨ b = δ
+      · subst δ
+        have ca : CutProperty a := smaller a (Formula.complexity_lt_imp_left a b)
+        have cb : CutProperty b := smaller b (Formula.complexity_lt_imp_right a b)
+        exact mono (rightImp ca cb h r) (by intro x hx; sets) (by intro x hx; sets)
+      · exact mono (LJ0cf.impR h) (by intro x hx; sets) (by intro x hx; sets)
+  intro Γ Δ Θ Λ l r
+  exact aux l r
+
+
+/-- Outer strong induction on formula complexity. -/
+theorem mix (δ : Formula) : CutProperty δ := by
+  have all : ∀ k, ∀ ε : Formula, ε.complexity = k → CutProperty ε := by
+    intro k
+    induction k using Nat.strongRecOn with
+    | ind k ih =>
+      intro ε hk
+      apply mixStep ε
+      intro ζ hz
+      exact @ih ζ.complexity (by simpa [hk] using hz) ζ rfl
+  exact @all δ.complexity δ rfl
+
+theorem cutAdmissible {Γ₀ Γ₁ Δ₀ Δ₁ : List Formula} {δ : Formula}
+    (h₁ : LJ0cf (Γ₀ ⟹ δ :: Δ₀)) (h₂ : LJ0cf (δ :: Γ₁ ⟹ Δ₁)) :
+    LJ0cf (Γ₀ ++ Γ₁ ⟹ Δ₀ ++ Δ₁) := by
+  exact mono (mix δ h₁ h₂) (by intro x hx; sets) (by intro x hx; sets)
+
+end CutReduction
+
 /-! ## Cut admissibility for `LJ⁰cf` (the Gentzen–Dragalin core) -/
 
 /-- **Cut admissibility for cut-free `LJ⁰`**: the single-sequent core of
 the cut-elimination theorem. This is the Gentzen–Dragalin double
 induction — outer strong induction on `δ.complexity`, inner structural
-inductions on the two derivations — and is the remaining open lemma of
-this module (see `challenge-cut-elimination.md` at the repository root for the
-worked-out proof plan and its decomposition into sub-lemmas). -/
+inductions on the two derivations — implemented through generalized mix in `CutReduction`. -/
 theorem LJ0cf.cutAdmissible {Γ₀ Γ₁ Δ₀ Δ₁ : List Formula} {δ : Formula}
     (h₁ : LJ0cf (Γ₀ ⟹ δ :: Δ₀)) (h₂ : LJ0cf (δ :: Γ₁ ⟹ Δ₁)) :
     LJ0cf (Γ₀ ++ Γ₁ ⟹ Δ₀ ++ Δ₁) := by
-  sorry
+  exact CutReduction.cutAdmissible h₁ h₂
 
 /-- **Cut elimination for `LJ⁰`**: every `LJ⁰`-derivation can be made
 cut-free. Straightforward induction on the derivation, with the `cut`

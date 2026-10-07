@@ -29,8 +29,8 @@ whose own import chains transitively cover every submodule of
 * `Soundness.GDSoundnessLS` → `Calculi.HLJ0ls`, `Semantics.Kripke`,
   `Derivations.LIN`, `Derivations.LINFromLS`
 * `MetaTheorems.CutElimination` → `Calculi.HLJ0`, `Calculi.LJ0`,
-  `Soundness.StrongSoundness` (contains the library's one `sorry`,
-  `LJ0cf.cutAdmissible`; imported here so that `lake build` covers it)
+  `Soundness.StrongSoundness` (includes `LJ0cf.cutAdmissible`;
+  imported here so that `lake build` covers it)
 -/
 
 import HypersequentCalculus.Basic

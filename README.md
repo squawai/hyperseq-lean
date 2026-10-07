@@ -26,53 +26,29 @@ what is *proved*, not what is *intended*.
 | `Propositional/Soundness/` | Soundness of `LJ0` and of all three hypersequent variants w.r.t. linear Kripke models; strong (componentwise) soundness of `HLJ0` | 0 |
 | `Propositional/MetaTheorems/Countermodels.lean` | Counter-model constructions | 0 |
 | `Propositional/MetaTheorems/Remark35.lean` | Remark 3.5 of the paper | 0 |
-| `Propositional/MetaTheorems/CutElimination.lean` | Cut elimination for `LJ⁰` **reduced to a single admissibility lemma** — see below | **1** |
+| `Propositional/MetaTheorems/CutElimination.lean` | Cut admissibility and cut elimination for `LJ⁰` and the base `HLJ⁰` | 0 |
 | `Propositional/Completeness/GDCompleteness.lean` | **Completeness of Gödel–Dummett logic w.r.t. linear Kripke models**, in full: Hilbert system `HilbGD`, deduction theorem, prime theories, Lindenbaum's lemma via Zorn, canonical model, Truth Lemma, `GD_completeness` | 0 |
 | `FirstOrder/` | Terms, formulas, free variables, substitution, `ForallHLJ⁰`, first-order Kripke semantics with monotonicity; `cd_derivable`, `f_axiom_derivable`, `f_not_valid_int_lin` | 0 |
 | `Modal/S5Hypersequent.lean` | The calculus `HS5` and Kripke semantics stubs (definitions only; soundness/completeness are future work) | 0 |
 | `FuzzyLogic/FuzzyHypersequent.lean` | The calculi `HBL` and `HLuk` (definitions only; soundness/completeness are future work) | 0 |
 | `Integration/FFLBridge.lean` | Bridge for the Formalized Formal Logic catalogue | 0 |
 
-**Total: one `sorry` in the whole library.**
+**Total: zero `sorry` declarations in the library.**
 
-### The one open lemma
+### Cut elimination
 
-`Propositional/MetaTheorems/CutElimination.lean`:
+`LJ0cf.cutAdmissible` is proved by generalized mix: remove every
+occurrence of the cut formula from the left succedent and right antecedent.
+The outer induction is on `Formula.complexity`; the inner inductions are
+on cut-free derivations. Conjunction and disjunction use left inversion;
+implication uses a separate right-derivation induction that preserves
+`impR`'s singleton succedent restriction. Context inclusion is derived
+from the existing weakening, exchange, and contraction rules.
 
-```lean
-theorem LJ0cf.cutAdmissible {Γ₀ Γ₁ Δ₀ Δ₁ : List Formula} {δ : Formula}
-    (h₁ : LJ0cf (Γ₀ ⟹ δ :: Δ₀)) (h₂ : LJ0cf (δ :: Γ₁ ⟹ Δ₁)) :
-    LJ0cf (Γ₀ ++ Γ₁ ⟹ Δ₀ ++ Δ₁) := by
-  sorry
-```
-
-This is the Gentzen–Dragalin double induction: outer strong induction on
-the complexity of the cut formula, inner structural inductions on the two
-derivations.
-
-**Please read the scope of the cut-elimination claim carefully.**
-`LJ0.cutElimination` in the same file *is* proved by induction on the
-derivation, but its `cut` case is discharged by the lemma above. So the
-accurate statement is:
-
-> Cut elimination for `LJ⁰` has been **reduced to cut admissibility for the
-> cut-free fragment**, and every step of that reduction is machine-checked.
-> Cut admissibility itself is not proved here.
-
-Two further limits worth stating explicitly:
-
-- **The hypersequent-level statement `HLJ0.cutElimination` is proved,
-  but only conditionally.** It factors through `HLJ0.strongSoundness`
-  (collapse onto a single component) and `LJ0.cutElimination`, so it
-  inherits the open lemma: `#print axioms` reports `sorryAx` for
-  `LJ0cf.cutAdmissible`, `LJ0.cutElimination`, and
-  `HLJ0.cutElimination` alike. Until the admissibility lemma is
-  closed, all three are machine-checked *reductions*, not
-  unconditional theorems.
-- `challenge-cut-elimination.md` describes this open problem and is a
-  research invitation, not a claim of results. (An earlier companion file
-  on Gödel–Dummett completeness has been retired: that problem is now
-  solved in `Propositional/Completeness/GDCompleteness.lean`.)
+`LJ0.cutElimination` and `HLJ0.cutElimination` now have no `sorryAx`
+dependency. The hypersequent theorem applies to the base `HLJ⁰` calculus;
+it does not establish cut elimination for the communication extensions.
+See [the implementation notes](challenge-cut-elimination.md).
 
 ### What we believe is new
 
@@ -101,9 +77,12 @@ Requires the toolchain pinned in `lean-toolchain`
 
 ## Trust base
 
-- One `sorry`, located as described above. Every other theorem in the
-  library is complete.
-- `#print axioms` audit of the headline results, run 2026-08-05 against
+- No `sorry` declarations remain. The cut module and its dependencies were
+  compiled from source on 2026-10-08 with `v4.32.0-rc1`; the three cut
+  theorems were re-audited and use `propext`, `Classical.choice`, and
+  `Quot.sound`, with no `sorryAx`. This focused verification did not rerun
+  the Mathlib-dependent full build.
+- Other headline results below retain their 2026-08-05 audit against
   a clean checkout (toolchain `v4.32.0-rc1`, Mathlib pinned at
   `2dd99942`, full `lake build`: 697 jobs, no errors, the one expected
   `sorry` warning):
@@ -114,9 +93,9 @@ Requires the toolchain pinned in `lean-toolchain`
   | `f_axiom_derivable` | `propext`, `Quot.sound` |
   | `f_not_valid_int_lin` | `propext`, `Quot.sound` |
   | `GD_completeness` / `GD_completeness_contra` | `propext`, `Classical.choice`, `Quot.sound` |
-  | `LJ0cf.cutAdmissible` | `sorryAx` |
-  | `LJ0.cutElimination` | `sorryAx` |
-  | `HLJ0.cutElimination` | `propext`, `sorryAx`, `Classical.choice`, `Quot.sound` |
+  | `LJ0cf.cutAdmissible` (2026-10-08) | `propext`, `Classical.choice`, `Quot.sound` |
+  | `LJ0.cutElimination` (2026-10-08) | `propext`, `Classical.choice`, `Quot.sound` |
+  | `HLJ0.cutElimination` (2026-10-08) | `propext`, `Classical.choice`, `Quot.sound` |
 
   In particular the first-order results, including the answer to
   Problem 2.7, use no choice principles; `Classical.choice` enters the
